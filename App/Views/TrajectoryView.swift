@@ -110,6 +110,7 @@ struct TrajectorySheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
         }
     }
 
@@ -327,7 +328,9 @@ private struct TrajectoryTimelineStrip: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .center, spacing: 4) {
+            // Lazy: a long ledger can hold hundreds of rows; eager HStack would
+            // instantiate every button up front.
+            LazyHStack(alignment: .center, spacing: 4) {
                 ForEach(records) { record in
                     Button { onSelect(record) } label: {
                         RoundedRectangle(cornerRadius: 2, style: .continuous)

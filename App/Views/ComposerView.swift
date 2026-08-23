@@ -26,6 +26,9 @@ struct ComposerView: View {
     @StateObject private var speech = SpeechInput()
     @State private var pickedItem: PhotosPickerItem?
     @State private var attachedImage: UIImage?
+    /// Explicit focus ownership so the keyboard can be retracted on demand
+    /// (multi-line TextField has no return-to-dismiss key).
+    @FocusState private var composerFocused: Bool
 
     private var commandSuggestions: [SlashCommand] {
         guard draft.hasPrefix("/"), !draft.contains(" ") else { return [] }
@@ -88,6 +91,7 @@ struct ComposerView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 TextField("继续提问", text: $draft, axis: .vertical)
+                    .focused($composerFocused)
                     .lineLimit(1...6)
                     .font(.body)
                     .padding(.horizontal, 4)
@@ -168,6 +172,12 @@ struct ComposerView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { composerFocused = false }
+            }
+        }
         .animation(.easeInOut(duration: 0.15), value: speech.isRecording)
         .onChange(of: pickedItem) { _, item in
             Task {
@@ -186,6 +196,7 @@ struct ComposerView: View {
         let image = attachedImage
         draft = ""
         attachedImage = nil
+        composerFocused = false
         onSend(image, text)
     }
 

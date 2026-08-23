@@ -7,6 +7,7 @@ struct DshNetworkPairingSheet: View {
     @State private var pairingURL = ""
     @State private var isPairing = false
     @State private var errorMessage: String?
+    @FocusState private var pairingFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -37,10 +38,16 @@ struct DshNetworkPairingSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 TextField("https://host/dsh-network/connect#v=1&t=…", text: $pairingURL)
+                    .focused($pairingFocused)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
+                    .submitLabel(.go)
+                    .onSubmit {
+                        guard URL(string: pairingURL) != nil else { return }
+                        pairTypedURL()
+                    }
 
                 Button("配对", systemImage: "link.badge.plus", action: pairTypedURL)
                     .buttonStyle(.borderedProminent)
@@ -60,6 +67,10 @@ struct DshNetworkPairingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { pairingFocused = false }
                 }
             }
         }

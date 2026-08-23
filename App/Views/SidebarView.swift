@@ -171,6 +171,7 @@ struct SidebarView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
+            .scrollDismissesKeyboard(.interactively)
             .refreshable {
                 await model.loadSessions()
                 await model.loadWorkspaces()
@@ -548,6 +549,7 @@ struct SidebarView: View {
                 }
             }
             .interactiveDismissDisabled(createProjectPending)
+            .scrollDismissesKeyboard(.immediately)
         }
     }
 }

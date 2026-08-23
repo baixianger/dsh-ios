@@ -481,6 +481,7 @@ struct SettingsView: View {
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -526,6 +527,7 @@ struct CredentialEditorSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("API 密钥")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -579,6 +581,7 @@ private struct ServerEditorSheet: View {
                         .keyboardType(.URL)
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(server == nil ? "添加 DSH 主机" : "编辑 DSH 主机")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

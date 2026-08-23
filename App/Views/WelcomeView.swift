@@ -669,6 +669,7 @@ struct NewChatDestinationView: View {
         } message: {
             Text(creationError ?? "请确认目录存在，并且当前 DSH 主机可以访问。")
         }
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private var trimmedDirectoryPath: String {

@@ -39,6 +39,10 @@ final class SessionModel: ObservableObject {
     @Published private(set) var isLoadingOlderTrajectory = false
 
     private var streamingItemID: String?
+    /// Seq keys already applied from the live mux stream. O(1) dedup — the old
+    /// linear `trajectoryEntries.contains` scan cost O(n) per event and turned a
+    /// long streaming session (95k assistant/chunk frames) quadratic.
+    private var seenEventSeqs: Set<Double> = []
     private var trajectoryEntries: [JSONValue] = []
 
     private var sessionCwd: String? { summary?.cwd }
@@ -58,11 +62,18 @@ final class SessionModel: ObservableObject {
         defer { isLoading = false }
         do {
             let value = try await client.call("session.history", payload: .object(["sessionId": .string(sessionId)]))
+            // Streaming deltas dominate the page (often >99% of events) but carry no
+            // display state once folded: the final assistant/message replaces them.
+            // Filter them out so the trajectory stays small (per-step rows) and the
+            // full-page JSON tree is released early instead of retained for the session.
+            let allEvents = value["events"]?.array ?? []
             items = Self.foldHistory(value, sessionCwd: sessionCwd)
-            trajectoryEntries = value["events"]?.array ?? []
+            trajectoryEntries = allEvents.filter { !Self.isChunkEntry($0) }
             trajectoryRecords = TrajectoryBuilder.build(trajectoryEntries)
             trajectoryHasMore = value["hasMore"]?.bool ?? false
-            await hydrateImages()
+            // Image hydration no longer gates the transcript: publish the folded
+            // history first, then fetch attachments in the background.
+            Task { await self.hydrateImages() }
             if let values = value["projections"]?["values"] {
                 stats = values["sessionStats"]
                 tokenUsage = values["tokenUsage"]
@@ -108,7 +119,7 @@ final class SessionModel: ObservableObject {
                 "beforeSeq": .number(beforeSeq),
                 "maxMessages": .number(50),
             ]))
-            let older = value["events"]?.array ?? []
+            let older = (value["events"]?.array ?? []).filter { !Self.isChunkEntry($0) }
             let known = Set(trajectoryEntries.compactMap { $0["event"]?["seq"]?.double })
             trajectoryEntries = older.filter { entry in
                 guard let seq = entry["event"]?["seq"]?.double else { return true }
@@ -212,9 +223,21 @@ final class SessionModel: ObservableObject {
     }
 
     func hydrateImages() async {
-        for i in items.indices {
-            if let aid = items[i].imageAttachmentId, items[i].imageData == nil {
-                items[i].imageData = await fetchImageData(attachmentId: aid)
+        let pending = items.indices.filter { items[$0].imageAttachmentId != nil && items[$0].imageData == nil }
+        guard !pending.isEmpty else { return }
+        // Fetch attachments concurrently instead of one serial round trip per image.
+        await withTaskGroup(of: (Int, Data?).self) { group in
+            for i in pending {
+                let aid = items[i].imageAttachmentId!
+                group.addTask {
+                    let data = await self.fetchImageData(attachmentId: aid)
+                    return (i, data)
+                }
+            }
+            for await (i, data) in group {
+                if let data, i < items.count, items[i].imageData == nil {
+                    items[i].imageData = data
+                }
             }
         }
     }
@@ -422,15 +445,18 @@ final class SessionModel: ObservableObject {
         let type = event["type"]?.string
         let data = event["data"] ?? .null
         let seq = event["seq"]?.double ?? 0
-        if !trajectoryEntries.contains(where: { $0["event"]?["seq"]?.double == seq }) {
+        // O(1) dedup: mux replays/resyncs can resend the same seq; the old linear
+        // scan over trajectoryEntries was O(n) per event (quadratic across a stream).
+        guard !seenEventSeqs.contains(seq) else { return }
+        seenEventSeqs.insert(seq)
+        // Streaming deltas arrive every few milliseconds. They never produce a
+        // trajectory row, so keep them out of the ledger entirely — the ledger and
+        // its rebuild stay proportional to real events (steps/tools/messages) only.
+        if type != "assistant/chunk" {
             var entry: [String: JSONValue] = ["event": event]
             if let view { entry["view"] = view }
             trajectoryEntries.append(.object(entry))
-            // Streaming deltas arrive every few milliseconds. Keep the lossless source,
-            // but only rebuild the ledger when a structural/final event arrives.
-            if type != "assistant/chunk" {
-                trajectoryRecords = TrajectoryBuilder.build(trajectoryEntries)
-            }
+            trajectoryRecords = TrajectoryBuilder.build(trajectoryEntries)
         }
         switch type {
         case "user/message":
@@ -476,6 +502,12 @@ final class SessionModel: ObservableObject {
         }
     }
 
+    /// True for a history/live entry whose event is a streaming `assistant/chunk`
+    /// delta. Chunks dominate the wire page but never surface as display rows.
+    static func isChunkEntry(_ entry: JSONValue) -> Bool {
+        entry["event"]?["type"]?.string == "assistant/chunk"
+    }
+
     static func foldHistory(_ value: JSONValue, sessionCwd: String?) -> [ChatItem] {
         let entries = value["events"]?.array ?? []
         var items: [ChatItem] = []
@@ -506,7 +538,11 @@ final class SessionModel: ObservableObject {
                 streamingID = id
                 items.append(ChatItem(id: id, role: .assistant, text: "", isStreaming: true))
             case "assistant/chunk":
-                items = applyChunk(data, items: items, streamingItemID: streamingID)
+                // A page can carry 95k+ chunk frames; only the in-progress step's
+                // deltas matter (finalized steps are replaced by assistant/message).
+                if streamingID != nil {
+                    items = applyChunk(data, items: items, streamingItemID: streamingID)
+                }
             case "assistant/message":
                 let out = applyMessage(data, seq: seq, items: items, streamingItemID: streamingID)
                 items = out.items

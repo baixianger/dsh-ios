@@ -223,6 +223,7 @@ struct GoalEditorSheet: View {
                     Stepper("\(Int(maxRounds)) 轮", value: $maxRounds, in: 1...100)
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(editing == nil ? "新建目标" : "编辑目标")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

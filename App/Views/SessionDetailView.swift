@@ -67,6 +67,9 @@ struct SessionDetailView: View {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
                 }
+                // Swipe down in the transcript retracts the keyboard (multi-line
+                // composer has no return-to-dismiss).
+                .scrollDismissesKeyboard(.interactively)
             }
 
             let approvals = appModel.pendingApprovals.filter { $0.sessionId == model.sessionId }
@@ -175,6 +178,7 @@ struct SessionDetailView: View {
                     TextField("这条回答哪里好，或哪里有问题？", text: $noteText, axis: .vertical)
                         .lineLimit(2...6)
                 }
+                .scrollDismissesKeyboard(.immediately)
                 .navigationTitle("反馈说明")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -191,12 +195,15 @@ struct SessionDetailView: View {
             }
         }
         .task {
-            await model.loadHistory()
-            await model.loadModels()
-            await model.loadSubagents()
-            await model.loadSkills()
-            await model.loadFeedback()
-            await model.loadCommands()
+            // Independent RPCs run concurrently — the transcript no longer waits
+            // for models/subagents/skills/feedback/commands to finish serially.
+            async let history: Void = model.loadHistory()
+            async let models: Void = model.loadModels()
+            async let subagents: Void = model.loadSubagents()
+            async let skills: Void = model.loadSkills()
+            async let feedback: Void = model.loadFeedback()
+            async let commands: Void = model.loadCommands()
+            _ = await (history, models, subagents, skills, feedback, commands)
         }
     }
 
