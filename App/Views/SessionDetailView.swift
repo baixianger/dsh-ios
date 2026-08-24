@@ -10,6 +10,8 @@ struct SessionDetailView: View {
     @State private var noteTarget: String? = nil
     @State private var noteText = ""
     @State private var pendingPermission: String?
+    /// Composer focus, owned here so tapping the transcript retracts the keyboard.
+    @FocusState private var composerFocused: Bool
 
     init(model: SessionModel) {
         self.model = model
@@ -70,6 +72,10 @@ struct SessionDetailView: View {
                 // Swipe down in the transcript retracts the keyboard (multi-line
                 // composer has no return-to-dismiss).
                 .scrollDismissesKeyboard(.interactively)
+                // Tap anywhere on the transcript content also retracts it.
+                .simultaneousGesture(
+                    TapGesture().onEnded { composerFocused = false }
+                )
             }
 
             let approvals = appModel.pendingApprovals.filter { $0.sessionId == model.sessionId }
@@ -126,7 +132,8 @@ struct SessionDetailView: View {
                     }
                     Task { await model.send(text, image: imagePart) }
                 },
-                onStop: { Task { await model.cancel() } })
+                onStop: { Task { await model.cancel() } },
+                composerFocused: $composerFocused)
         }
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)

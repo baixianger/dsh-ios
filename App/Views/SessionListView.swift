@@ -189,6 +189,7 @@ struct SessionListView: View {
 
 private struct StoreDemoSessionView: View {
     @State private var draft = ""
+    @FocusState private var composerFocused: Bool
     private let isChinese = Locale.current.language.languageCode?.identifier == "zh"
 
     private var userMessage: ChatItem { ChatItem(id: "store-demo-user", role: .user, text: isChinese ? "检查工作区变更，并准备一份简洁的发布摘要。" : "Review the workspace changes and prepare a concise release summary.") }
@@ -223,7 +224,8 @@ private struct StoreDemoSessionView: View {
                 onOpenModelPicker: {},
                 onChangePermission: { _ in },
                 onSend: { _, _ in },
-                onStop: {}
+                onStop: {},
+                composerFocused: $composerFocused
             )
         }
         .navigationTitle(isChinese ? "准备 iOS 发布" : "Prepare the iOS release")

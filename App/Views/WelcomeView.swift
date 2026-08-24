@@ -3,6 +3,7 @@ import SwiftUI
 struct WelcomeView: View {
     @EnvironmentObject private var model: AppModel
     @State private var draft = ""
+    @FocusState private var composerFocused: Bool
     @State private var selectedWorkspaceId: String?
     @State private var selectedPresetId: String?
     @State private var selectedModel: DraftModelChoice?
@@ -72,7 +73,8 @@ struct WelcomeView: View {
                     onOpenModelPicker: { showModelPicker = true },
                     onChangePermission: { selectedPermission = $0 },
                     onSend: sendFirstMessage,
-                    onStop: {}
+                    onStop: {},
+                    composerFocused: $composerFocused
                 )
                 .disabled(isCreating)
             }
@@ -702,6 +704,7 @@ struct NewChatDestinationView: View {
 struct BlankChatView: View {
     @EnvironmentObject private var model: AppModel
     @State private var draft = ""
+    @FocusState private var composerFocused: Bool
     @State private var selectedModel: DraftModelChoice?
     @State private var selectedPermission: String?
     @State private var showModelPicker = false
@@ -731,7 +734,8 @@ struct BlankChatView: View {
                 onOpenModelPicker: { showModelPicker = true },
                 onChangePermission: { selectedPermission = $0 },
                 onSend: sendFirstMessage,
-                onStop: {}
+                onStop: {},
+                composerFocused: $composerFocused
             )
             .disabled(isCreating)
             .overlay {

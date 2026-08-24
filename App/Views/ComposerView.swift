@@ -22,13 +22,13 @@ struct ComposerView: View {
     let onChangePermission: (String) -> Void
     let onSend: (UIImage?, String) -> Void
     let onStop: () -> Void
+    /// Focus ownership is lifted to the hosting view so tapping the transcript
+    /// (or any other content) can retract the keyboard on demand.
+    var composerFocused: FocusState<Bool>.Binding
 
     @StateObject private var speech = SpeechInput()
     @State private var pickedItem: PhotosPickerItem?
     @State private var attachedImage: UIImage?
-    /// Explicit focus ownership so the keyboard can be retracted on demand
-    /// (multi-line TextField has no return-to-dismiss key).
-    @FocusState private var composerFocused: Bool
 
     private var commandSuggestions: [SlashCommand] {
         guard draft.hasPrefix("/"), !draft.contains(" ") else { return [] }
@@ -91,7 +91,7 @@ struct ComposerView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 TextField("继续提问", text: $draft, axis: .vertical)
-                    .focused($composerFocused)
+                    .focused(composerFocused)
                     .lineLimit(1...6)
                     .font(.body)
                     .padding(.horizontal, 4)
@@ -175,7 +175,7 @@ struct ComposerView: View {
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("完成") { composerFocused = false }
+                Button("完成") { composerFocused.wrappedValue = false }
             }
         }
         .animation(.easeInOut(duration: 0.15), value: speech.isRecording)
@@ -196,7 +196,7 @@ struct ComposerView: View {
         let image = attachedImage
         draft = ""
         attachedImage = nil
-        composerFocused = false
+        composerFocused.wrappedValue = false
         onSend(image, text)
     }
 
